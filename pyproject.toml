@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "livingproof-robotis-burger"
+version = "0.1.0"
+description = "Living Proof simulation-only adapter for ROBOTIS TurtleBot3 Burger"
+requires-python = ">=3.12"
+dependencies = ["livingproof-robot==4.0.17"]
+
+[project.entry-points."livingproof.robots"]
+robotis-burger = "livingproof_robotis_burger:Burger"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/livingproof_robotis_burger"]

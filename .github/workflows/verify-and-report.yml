@@ -14,6 +14,9 @@ on:
     paths:
       - .github/workflows/verify-and-report.yml
       - .github/livingproof/**
+      - src/**
+      - tools/**
+      - pyproject.toml
 
 permissions:
   contents: read
@@ -38,6 +41,16 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
+      - name: Build and checksum the Burger provider
+        id: burger
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/fetch_robotis_assets.py
+          python3 -m pip wheel --no-deps --wheel-dir dist .
+          (cd dist && sha256sum livingproof_robotis_burger-0.1.0-py3-none-any.whl > SHA256SUMS)
+          echo 'wheel=dist/livingproof_robotis_burger-0.1.0-py3-none-any.whl' >> "$GITHUB_OUTPUT"
+
       - name: Verify
         id: verify
         uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
@@ -47,6 +60,8 @@ jobs:
           config: .github/livingproof/verify.json
           output: ${{ runner.temp }}/livingproof-results
           image: ${{ env.RUNTIME }}
+          artifacts: ${{ steps.burger.outputs.wheel }}
+          checksums: dist/SHA256SUMS
 
       - name: Save results
         uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
@@ -64,7 +79,7 @@ jobs:
 
       - name: Package the report for Pages
         id: pages
-        if: github.event_name == 'push' || inputs.publish-pages
+        if: github.event_name == 'workflow_dispatch' && inputs.publish-pages
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/upload-pages-artifact@0167a2cd0b1baef5775c319c4adcdac1af515954 # v2.6.0
         with:
           path: ${{ runner.temp }}/livingproof-report
