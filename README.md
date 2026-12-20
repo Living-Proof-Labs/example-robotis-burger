@@ -1,4 +1,8 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TurtleBot3 Burger verification example
+
+**Start here: [open the recorded MuJoCo demo](https://burger-mujoco-report.living-proof-0894.chatgpt.site/#run=01a29250-2f3d-7430-ba46-2ef4bcfe79f5).** This is a snapshot of one run, not the repository manual.
 
 A standalone [Living Proof verification-template](https://github.com/Living-Proof-Labs/verification-report-template) example for ROBOTIS TurtleBot3 Burger in MuJoCo. This is a simulation-only example, not a bundled Living Proof reference robot and not a qualification lane.
 
@@ -9,3 +13,24 @@ The robot package adds a thin differential-drive mapping from base twist to whee
 `.github/livingproof/verify.json` starts at the center of the released `hallway-open@0.2.0` world and commands 0.18 m/s forward for up to 24 seconds. The run uses **Run Integrity** only: it records whether the trial executed and preserves MCAP motion evidence. The existing `walk-hallway` rubric assumes a legged robot and is intentionally not applied. At the world boundary, a run without a named scenario exit may record `left-world`; that does not mean a wall strike or a mission grade.
 
 Run **Actions → Verify and report** and open the report and Results artifacts. Reports do not deploy to Pages unless you explicitly opt in and configure Pages. Gazebo is a later follow-up.
+
+## Run the adapter checks locally
+
+With Python 3.12 and `uv` installed:
+
+```sh
+python3 tools/fetch_robotis_assets.py
+uv build --wheel
+uv run --isolated --no-project --with pytest==9.2.0 \
+  --with ./dist/livingproof_robotis_burger-0.1.0-py3-none-any.whl pytest -q
+```
+
+The template workflow is the full verification entry point. It uses Living
+Proof 17.8.3, Verifier 20.14.2, and the MuJoCo simulator provider 9.3.14.
+The local wheel checks do not replace the recorded simulator run.
+
+## Contributing and licensing
+
+Use the pinned [collaboration guidelines](AGENTS.md). This example's code and
+documentation are [Apache-2.0](LICENSE). The unmodified ROBOTIS model assets
+retain their [upstream license](src/livingproof_robotis_burger/model/LICENSE).
