@@ -3,7 +3,9 @@
 # Contribute and build the manual
 
 Read the [pinned collaboration guidelines](../AGENTS.md) and use the
-development container documented in the [project overview](../README.md).
+development container documented in the [project overview](../README.md),
+which shares the pinned `example-robotis-burger:0.1.0` multi-arch index
+digest with contributor checks and manual preview builds.
 
 ```sh
 task setup
