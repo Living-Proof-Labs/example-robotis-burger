@@ -1,0 +1,6 @@
+{
+  "name": "TurtleBot3 Burger example",
+  "image": "ghcr.io/living-proof-labs/livingproof:17.8.3-development@sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95",
+  "remoteUser": "vscode",
+  "postCreateCommand": "task setup"
+}
