@@ -11,14 +11,14 @@ USER root
 ARG VERSION="0.1.0"
 ENV UV_CACHE_DIR=/tmp/burger-build-uv-cache
 WORKDIR /build
-COPY LICENSE pyproject.toml uv.lock ./
+COPY LICENSE pyproject.toml ./
 COPY src ./src
 COPY tools/fetch_robotis_assets.py ./tools/fetch_robotis_assets.py
 # Fetch the pinned ROBOTIS assets, verify SHA256SUMS, and build the wheel.
 RUN set -eu; \
     python3 tools/fetch_robotis_assets.py; \
     (cd src/livingproof_robotis_burger/model && sha256sum -c SHA256SUMS); \
-    uv build --wheel --out-dir /out; \
+    uv build --wheel --no-python-downloads --out-dir /out; \
     wheel="/out/livingproof_robotis_burger-${VERSION}-py3-none-any.whl"; \
     test -f "$wheel"; \
     (cd /out && sha256sum "livingproof_robotis_burger-${VERSION}-py3-none-any.whl" > SHA256SUMS)
@@ -38,8 +38,9 @@ LABEL org.opencontainers.image.revision="${REVISION}"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 # Install only the checksum-verified Burger wheel into the inherited Living Proof
-# environment without changing any base dependency versions. Preserve
-# LIVINGPROOF_IMAGE_VERSION from the base image so run.json provenance reports it.
+# environment without changing any base dependency versions, then verify
+# dependency compatibility. Preserve LIVINGPROOF_IMAGE_VERSION from the base
+# image so run.json provenance reports it.
 USER root
 RUN --mount=from=wheel-builder,source=/out,target=/tmp/burger-dist \
     set -eu; \
@@ -47,7 +48,8 @@ RUN --mount=from=wheel-builder,source=/out,target=/tmp/burger-dist \
     wheel="/tmp/burger-dist/livingproof_robotis_burger-${VERSION}-py3-none-any.whl"; \
     test -f "$wheel"; \
     (cd /tmp/burger-dist && sha256sum -c SHA256SUMS); \
-    uv pip install --offline --no-cache --no-deps --python /opt/livingproof/bin/python "$wheel"
+    uv pip install --offline --no-cache --no-deps --python /opt/livingproof/bin/python "$wheel"; \
+    uv pip check --python /opt/livingproof/bin/python
 
 COPY --chmod=644 .github/livingproof/verify.json /opt/livingproof-burger/verify.json
 COPY --chmod=644 LICENSE /opt/livingproof-burger/LICENSE

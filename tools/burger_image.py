@@ -5,19 +5,27 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE_REPO = "ghcr.io/living-proof-labs/example-robotis-burger"
 BASE_REPO = "ghcr.io/living-proof-labs/livingproof"
 SUPPORTED_ARCHES = ("amd64", "arm64")
+INDEX_MEDIA_TYPES = frozenset(
+    {
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+    }
+)
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+SAFE_RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TAG_REF = re.compile(
     rf"{re.escape(IMAGE_REPO)}:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:{'|'.join(SUPPORTED_ARCHES)}))?"
 )
@@ -25,7 +33,7 @@ INDEX_REF = re.compile(
     rf"{re.escape(IMAGE_REPO)}(?::(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)|@sha256:[0-9a-f]{{64}})"
 )
 BASE_IMAGE_REF = re.compile(
-    rf"({re.escape(BASE_REPO)}:[^\s@]+)@(sha256:[0-9a-f]{{64}})"
+    rf"({re.escape(BASE_REPO)}:[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})@(sha256:[0-9a-f]{{64}})"
 )
 ABSENT_MARKERS = (
     "manifest unknown",
@@ -46,18 +54,26 @@ def read_project_version(pyproject_path=ROOT / "pyproject.toml"):
     return version
 
 
+def _unquote(value):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        return value[1:-1]
+    return value
+
+
 def read_base_image(dockerfile_path=ROOT / "Dockerfile"):
     """Return ``(full_ref, base_name, base_digest)`` from ``ARG BASE_IMAGE=``."""
     for line in Path(dockerfile_path).read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped.startswith("ARG BASE_IMAGE="):
-            value = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+            value = _unquote(stripped.split("=", 1)[1].strip())
             match = BASE_IMAGE_REF.fullmatch(value)
             if match is None:
                 raise ValueError(
                     f"ARG BASE_IMAGE must pin a {BASE_REPO} tag and sha256 digest, got {value!r}"
                 )
-            return value, match.group(1), match.group(2)
+            base_name, base_digest = match.group(1), match.group(2)
+            expected_base_version(base_name)
+            return value, base_name, base_digest
     raise ValueError(f"Missing ARG BASE_IMAGE= in {dockerfile_path}")
 
 
@@ -88,7 +104,10 @@ def is_absent_error(output, image_ref, returncode):
 def check_absent(image_ref, runner=subprocess.run):
     """Fail unless ``docker buildx imagetools inspect`` confirms the tag is absent."""
     if TAG_REF.fullmatch(image_ref) is None:
-        raise ValueError(f"Refusing unexpected or moving image tag: {image_ref}")
+        raise ValueError(
+            f"Refusing unexpected or moving image tag: {image_ref}. "
+            f"Expected {IMAGE_REPO}:<X.Y.Z> or <X.Y.Z>-amd64/-arm64."
+        )
     result = runner(
         ["docker", "buildx", "imagetools", "inspect", image_ref],
         capture_output=True,
@@ -96,7 +115,10 @@ def check_absent(image_ref, runner=subprocess.run):
         check=False,
     )
     if result.returncode == 0:
-        raise ValueError(f"Immutable image tag already exists: {image_ref}")
+        raise ValueError(
+            f"Immutable image tag already exists: {image_ref}. "
+            "Bump [project].version in pyproject.toml to publish a new image."
+        )
     combined = f"{result.stdout}\n{result.stderr}".strip()
     if is_absent_error(combined, image_ref, result.returncode):
         print(f"confirmed absent: {image_ref}")
@@ -105,9 +127,12 @@ def check_absent(image_ref, runner=subprocess.run):
 
 
 def verify_manifest(image_ref, runner=subprocess.run):
-    """Confirm a registry reference is a multi-arch index with amd64 and arm64."""
+    """Confirm a registry reference is a multi-arch index with distinct amd64 and arm64 digests."""
     if INDEX_REF.fullmatch(image_ref) is None:
-        raise ValueError(f"Refusing unexpected manifest reference: {image_ref}")
+        raise ValueError(
+            f"Refusing unexpected manifest reference: {image_ref}. "
+            f"Expected {IMAGE_REPO}:<X.Y.Z> or {IMAGE_REPO}@sha256:<64 hex>."
+        )
     inspected = runner(
         ["docker", "buildx", "imagetools", "inspect", "--raw", image_ref],
         capture_output=True,
@@ -116,24 +141,35 @@ def verify_manifest(image_ref, runner=subprocess.run):
     )
     payload = json.loads(inspected.stdout)
     if not isinstance(payload, dict):
-        raise ValueError("Manifest index payload must be a JSON object")
+        raise TypeError("Manifest index payload must be a JSON object")
+    media_type = payload.get("mediaType")
+    if media_type is not None and media_type not in INDEX_MEDIA_TYPES:
+        raise ValueError(f"Unexpected manifest index mediaType for {image_ref}: {media_type!r}")
     manifests = payload.get("manifests")
     if not isinstance(manifests, list) or not manifests:
         raise ValueError(f"Expected a multi-arch manifest index for {image_ref}")
     platforms = {}
     for entry in manifests:
         if not isinstance(entry, dict):
+            raise TypeError(f"Manifest index entry must be a JSON object, got {type(entry).__name__}")
+        platform = entry.get("platform")
+        if not isinstance(platform, dict):
             continue
-        platform = entry.get("platform") or {}
         if platform.get("os") != "linux":
             continue
         arch = platform.get("architecture")
         digest = entry.get("digest")
-        if arch in SUPPORTED_ARCHES and isinstance(digest, str) and DIGEST.fullmatch(digest):
+        if arch in SUPPORTED_ARCHES:
+            if not isinstance(digest, str) or DIGEST.fullmatch(digest) is None:
+                raise ValueError(f"Invalid digest for linux/{arch} in {image_ref}: {digest!r}")
+            if arch in platforms:
+                raise ValueError(f"Duplicate linux/{arch} manifest entry in {image_ref}")
             platforms[arch] = digest
     missing = [arch for arch in SUPPORTED_ARCHES if arch not in platforms]
     if missing:
         raise ValueError(f"Manifest index {image_ref} is missing linux platforms: {missing}")
+    if len(set(platforms.values())) != len(SUPPORTED_ARCHES):
+        raise ValueError(f"Manifest index {image_ref} reuses the same digest across architectures")
     print(f"verified manifest index {image_ref}: {platforms}")
     return platforms
 
@@ -148,6 +184,7 @@ def verify_image(
     expected_base_name,
     expected_base_digest,
     expected_arch,
+    expected_revision=None,
     runner=subprocess.run,
     repo_root=ROOT,
     run_demo=True,
@@ -167,7 +204,10 @@ def verify_image(
         text=True,
         check=True,
     )
-    info = json.loads(inspected.stdout)[0]
+    infos = json.loads(inspected.stdout)
+    if not isinstance(infos, list) or not infos or not isinstance(infos[0], dict):
+        raise ValueError(f"Expected non-empty JSON array from docker image inspect for {image_ref}")
+    info = infos[0]
     if info.get("Architecture") != expected_arch:
         raise ValueError(f"Expected architecture {expected_arch}, got {info.get('Architecture')!r}")
     config = info.get("Config") or {}
@@ -182,6 +222,8 @@ def verify_image(
         "org.opencontainers.image.base.digest": expected_base_digest,
         "org.opencontainers.image.licenses": "Apache-2.0",
     }
+    if expected_revision is not None:
+        expected_labels["org.opencontainers.image.revision"] = expected_revision
     for key, value in expected_labels.items():
         if labels.get(key) != value:
             raise ValueError(f"Label {key}: expected {value!r}, got {labels.get(key)!r}")
@@ -321,8 +363,8 @@ PY
         if len(runs) != 1:
             raise ValueError(f"Expected 1 recorded demo run in index.json, found {len(runs)}")
         run_id = runs[0].get("id")
-        if not run_id:
-            raise ValueError("Recorded demo run is missing id")
+        if not isinstance(run_id, str) or SAFE_RUN_ID.fullmatch(run_id) is None:
+            raise ValueError(f"Recorded demo run has invalid id: {run_id!r}")
         run_json_path = results_dir / "runs" / run_id / "run.json"
         if not run_json_path.is_file():
             raise ValueError(f"Missing recorded run.json at {run_json_path}")
@@ -381,28 +423,35 @@ def main(argv=None):
     verify_parser.add_argument("--version", required=True)
     verify_parser.add_argument("--base-name", required=True)
     verify_parser.add_argument("--base-digest", required=True)
+    verify_parser.add_argument("--revision", default=None)
     verify_parser.add_argument("--skip-demo", action="store_true")
 
     args = parser.parse_args(argv)
-    if args.command == "read-version":
-        print(read_project_version())
-    elif args.command == "read-base-image":
-        full_ref, base_name, base_digest = read_base_image()
-        print(json.dumps({"image": full_ref, "base_name": base_name, "base_digest": base_digest}))
-    elif args.command == "check-absent":
-        check_absent(args.image)
-    elif args.command == "verify-manifest":
-        verify_manifest(args.image)
-    elif args.command == "verify":
-        verify_image(
-            image_ref=args.image,
-            expected_version=args.version,
-            expected_base_name=args.base_name,
-            expected_base_digest=args.base_digest,
-            expected_arch=args.arch,
-            run_demo=not args.skip_demo,
-        )
+    try:
+        if args.command == "read-version":
+            print(read_project_version())
+        elif args.command == "read-base-image":
+            full_ref, base_name, base_digest = read_base_image()
+            print(json.dumps({"image": full_ref, "base_name": base_name, "base_digest": base_digest}))
+        elif args.command == "check-absent":
+            check_absent(args.image)
+        elif args.command == "verify-manifest":
+            verify_manifest(args.image)
+        elif args.command == "verify":
+            verify_image(
+                image_ref=args.image,
+                expected_version=args.version,
+                expected_base_name=args.base_name,
+                expected_base_digest=args.base_digest,
+                expected_arch=args.arch,
+                expected_revision=args.revision,
+                run_demo=not args.skip_demo,
+            )
+    except (ValueError, TypeError, subprocess.SubprocessError, OSError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

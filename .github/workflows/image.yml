@@ -132,7 +132,8 @@ jobs:
             --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
-            --base-digest "$BASE_DIGEST"
+            --base-digest "$BASE_DIGEST" \
+            --revision "$SOURCE_SHA"
       - name: Record image summary
         run: |
           set -euo pipefail
@@ -180,14 +181,17 @@ jobs:
       ARCH: ${{ matrix.arch }}
       PLATFORM: ${{ matrix.platform }}
       IMAGE_REPO: ghcr.io/living-proof-labs/example-robotis-burger
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Refuse to overwrite an existing immutable version tag
+        # If a previous attempt pushed one architecture and failed on the other,
+        # bump [project].version in pyproject.toml rather than overwriting tags.
         run: |
           set -euo pipefail
           python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"
@@ -214,7 +218,8 @@ jobs:
             --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
-            --base-digest "$BASE_DIGEST"
+            --base-digest "$BASE_DIGEST" \
+            --revision "$GITHUB_SHA"
       - name: Recheck tag absence immediately before pushing
         run: |
           set -euo pipefail
@@ -229,6 +234,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$IMAGE_REPO@$digest" > "image-ref-$ARCH.txt"
       - name: Pull back and verify pushed digest
         env:
           IMAGE_REF: ${{ steps.push.outputs.image_ref }}
@@ -241,7 +247,15 @@ jobs:
             --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
-            --base-digest "$BASE_DIGEST"
+            --base-digest "$BASE_DIGEST" \
+            --revision "$GITHUB_SHA"
+      - name: Upload verified architecture digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: burger-image-ref-${{ matrix.arch }}
+          path: image-ref-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Log out of GHCR
         if: always()
         run: docker logout ghcr.io
@@ -280,23 +294,35 @@ jobs:
       BASE_NAME: ${{ needs.resolve.outputs.base_name }}
       VERSION: ${{ needs.resolve.outputs.version }}
       IMAGE_REPO: ghcr.io/living-proof-labs/example-robotis-burger
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Download verified architecture digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: burger-image-ref-*
+          path: image-refs
+          merge-multiple: true
       - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Refuse to overwrite an existing immutable version tag
         run: python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION"
-      - name: Push immutable multi-arch manifest index (no latest)
+      - name: Push immutable multi-arch manifest index from verified digests (no latest)
         id: index
         run: |
           set -euo pipefail
+          amd64_ref="$(cat image-refs/image-ref-amd64.txt)"
+          arm64_ref="$(cat image-refs/image-ref-arm64.txt)"
+          for ref in "$amd64_ref" "$arm64_ref"; do
+            [[ "$ref" =~ ^${IMAGE_REPO}@sha256:[0-9a-f]{64}$ ]]
+          done
           docker buildx imagetools create \
             --tag "$IMAGE_REPO:$VERSION" \
-            "$IMAGE_REPO:$VERSION-amd64" \
-            "$IMAGE_REPO:$VERSION-arm64"
+            "$amd64_ref" \
+            "$arm64_ref"
           python3 tools/burger_image.py verify-manifest --image "$IMAGE_REPO:$VERSION"
           digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION" | tr -d '"')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -314,6 +340,7 @@ jobs:
           set -euo pipefail
           python3 tools/burger_image.py verify-manifest --image "$IMAGE_REF"
           docker pull --platform linux/amd64 "$IMAGE_REF"
+          docker pull --platform linux/arm64 "$IMAGE_REF"
       - name: Record published Burger image
         env:
           IMAGE_REF: ${{ steps.index.outputs.image_ref }}
