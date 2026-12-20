@@ -16,9 +16,10 @@ that need the missing content until it or the necessary access is available.
 
 ## Local additions
 
-- Use the [README](README.md) to stage pinned ROBOTIS assets, build the wheel,
-  run the installed-provider tests, and verify the exact artifact through
-  the template's Verify and report workflow.
+- Run `task setup`, `task check`, and `task test` in the pinned development
+  container or an equivalently prepared Python environment. Use the
+  [README](README.md) to run the template's Verify and report workflow and
+  inspect its exact report artifact.
 - Keep the adapter and its model in this customer-style example. Do not
   bundle them in the shared Living Proof image.
 - This is simulation only. MuJoCo is the first example; Gazebo is separate.
