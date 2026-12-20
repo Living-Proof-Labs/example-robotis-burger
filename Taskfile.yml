@@ -14,11 +14,11 @@ tasks:
   check:
     desc: Check Python with locked Ruff
     cmds:
-      - uv run --locked --no-sync --no-python-downloads ruff check .
+      - uv run --locked --no-sync --no-python-downloads ruff check src tests tools
   test:
     desc: Run the installed-provider tests with locked pytest
     cmds:
-      - uv run --locked --no-sync --no-python-downloads pytest
+      - uv run --locked --no-sync --no-python-downloads pytest tests
   verify:
     desc: Run checks and tests
     cmds:
