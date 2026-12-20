@@ -33,8 +33,12 @@ task test
 run `uv build --wheel` after setup.
 
 The contributor checks use the same released shared tooling image as
-a fallback. This repository does not publish its own development image
-or a one-command release image.
+a fallback while [issue #4](https://github.com/Living-Proof-Labs/example-robotis-burger/issues/4)
+tracks repository-owned tooling and demo images.
+
+Contributor checks publish individual test cases to the GitHub check (or
+run summary for read-only forks) and retain raw JUnit XML for 14 days.
+Locally, `task test` writes `artifacts/burger-tests.xml`.
 
 The template workflow is the full verification entry point. It uses Living
 Proof 17.8.3, Verifier 20.14.2, and the MuJoCo simulator provider 9.3.14.
