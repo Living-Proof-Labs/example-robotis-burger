@@ -2,3 +2,6 @@ dist/
 .pytest_cache/
 __pycache__/
 src/livingproof_robotis_burger/model/assets/
+.venv/
+.ruff_cache/
+artifacts/

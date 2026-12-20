@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Based on the Python Task template in collaboration-guidelines v10.0.46.
+version: '3'
+
+env:
+  UV_PROJECT_ENVIRONMENT: '{{.TASKFILE_DIR}}/.venv'
+
+tasks:
+  setup:
+    desc: Sync locked dependencies and stage the pinned ROBOTIS assets
+    cmds:
+      - python3 tools/fetch_robotis_assets.py
+      - uv sync --locked --no-python-downloads
+  check:
+    desc: Check Python with locked Ruff
+    cmds:
+      - uv run --locked --no-sync --no-python-downloads ruff check src tests tools
+  test:
+    desc: Run the installed-provider tests with locked pytest
+    cmds:
+      - uv run --locked --no-sync --no-python-downloads pytest tests --junitxml=artifacts/burger-tests.xml
+  verify:
+    desc: Run checks and tests
+    cmds:
+      - task: check
+      - task: test

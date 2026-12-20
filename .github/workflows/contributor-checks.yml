@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Contributor checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  task:
+    name: Setup, check, and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
+    container:
+      # Published shared fallback; tooling and demo image tracking:
+      # https://github.com/Living-Proof-Labs/example-robotis-burger/issues/4
+      image: ghcr.io/living-proof-labs/livingproof:17.8.3-development@sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95
+      options: --user 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up the checkout
+        id: setup
+        run: task setup
+      - name: Check the sources
+        run: task --exit-code check
+      - name: Test the installed provider
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: task --exit-code test
+      - name: Resolve the exact container checkout for test reporting
+        id: checkout-path
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(realpath -e -- "${GITHUB_WORKSPACE:?}")"
+          test "$workspace" = "$(pwd -P)"
+          test -d "$workspace/.git"
+          printf 'path=%s\n' "$workspace" >> "$GITHUB_OUTPUT"
+      - name: Publish individual test cases
+        id: report
+        if: ${{ !cancelled() }}
+        uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
+        env:
+          # Checkout's safe.directory is written under its temporary HOME, not /github/home.
+          # Trust only this checkout, only for the reporter's Git subprocess.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ steps.checkout-path.outputs.path }}
+        with:
+          name: Burger provider tests
+          path: artifacts/burger-tests.xml
+          reporter: python-xunit
+          fail-on-error: 'true'
+          fail-on-empty: 'true'
+          use-actions-summary: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Retain the raw JUnit report
+        id: junit
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: burger-tests-junit-${{ github.run_attempt }}
+          path: artifacts/burger-tests.xml
+          if-no-files-found: error
+          retention-days: 14
+      - name: Summarize contributor test evidence
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          PASSED: ${{ steps.report.outputs.passed }}
+          FAILED: ${{ steps.report.outputs.failed }}
+          SKIPPED: ${{ steps.report.outputs.skipped }}
+          CHECK: ${{ steps.report.outputs.url_html }}
+          RAW: ${{ steps.junit.outputs.artifact-url }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          {
+            printf '### Burger provider tests\n'
+            if [[ -n "$PASSED" && -n "$FAILED" && -n "$SKIPPED" ]]; then
+              printf 'Passed: %s; failed: %s; skipped: %s.\n\n' "$PASSED" "$FAILED" "$SKIPPED"
+            else
+              printf 'Individual test counts are unavailable. See the reporting step logs.\n\n'
+            fi
+            if [[ -n "$CHECK" ]]; then
+              printf '[Individual test cases](%s)\n\n' "$CHECK"
+            elif [[ "$FORK" == true ]]; then
+              printf 'Fork check permissions are read-only; see the per-case run summary.\n\n'
+            else
+              printf 'GitHub check ingestion is unavailable for this run.\n\n'
+            fi
+            if [[ -n "$RAW" ]]; then
+              printf '[Raw JUnit report](%s), retained for 14 days.\n' "$RAW"
+            else
+              printf 'The raw JUnit artifact was not uploaded. See the test and upload logs.\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

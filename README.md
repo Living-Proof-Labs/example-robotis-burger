@@ -16,14 +16,29 @@ Run **Actions → Verify and report** and open the report and Results artifacts.
 
 ## Run the adapter checks locally
 
-With Python 3.12 and `uv` installed:
+Open this checkout in the development container, which uses the released
+Living Proof `17.8.3-development` image pinned in
+[the container configuration](.devcontainer/devcontainer.json). It runs
+`task setup` when created. In an already prepared environment with Python
+3.12, Task 3.54.0, and uv 0.13.15, run:
 
 ```sh
-python3 tools/fetch_robotis_assets.py
-uv build --wheel
-uv run --isolated --no-project --with pytest==9.2.0 \
-  --with ./dist/livingproof_robotis_burger-0.1.0-py3-none-any.whl pytest -q
+task setup
+task check
+task test
 ```
+
+`task setup` checks the pinned ROBOTIS assets and syncs the committed lock.
+`task verify` runs both checks and tests. To build the same wheel locally,
+run `uv build --wheel` after setup.
+
+The contributor checks use the same released shared tooling image as
+a fallback while [issue #4](https://github.com/Living-Proof-Labs/example-robotis-burger/issues/4)
+tracks repository-owned tooling and demo images.
+
+Contributor checks publish individual test cases to the GitHub check (or
+run summary for read-only forks) and retain raw JUnit XML for 14 days.
+Locally, `task test` writes `artifacts/burger-tests.xml`.
 
 The template workflow is the full verification entry point. It uses Living
 Proof 17.8.3, Verifier 20.14.2, and the MuJoCo simulator provider 9.3.14.

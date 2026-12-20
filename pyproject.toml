@@ -12,6 +12,9 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = ["livingproof-robot==4.0.17"]
 
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.14.2"]
+
 [project.entry-points."livingproof.robots"]
 robotis-burger = "livingproof_robotis_burger:Burger"
 
