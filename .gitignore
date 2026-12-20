@@ -4,3 +4,4 @@ __pycache__/
 src/livingproof_robotis_burger/model/assets/
 .venv/
 .ruff_cache/
+artifacts/
