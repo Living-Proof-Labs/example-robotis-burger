@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Contributor checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  task:
+    name: Setup, check, and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      # Published shared fallback; this example does not publish a tooling image.
+      image: ghcr.io/living-proof-labs/livingproof:17.8.3-development@sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95
+      options: --user 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up the checkout
+        run: task setup
+      - name: Check and test the installed provider
+        run: task verify
