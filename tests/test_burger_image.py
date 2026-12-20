@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -283,25 +284,36 @@ def test_main_cli_outputs_and_error_handling(capsys):
 
 
 def test_published_image_pin_and_docs_stay_aligned():
-    import re
-
-    version = burger_image.read_project_version()
-    expected_tag = f"{burger_image.IMAGE_REPO}:{version}"
     devcontainer = json.loads((ROOT / ".devcontainer/devcontainer.json").read_text(encoding="utf-8"))
     pinned = devcontainer["image"]
-    assert re.fullmatch(rf"{re.escape(expected_tag)}@sha256:[0-9a-f]{{64}}", pinned), pinned
+    match = re.fullmatch(
+        rf"({re.escape(burger_image.IMAGE_REPO)}:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))@sha256:[0-9a-f]{{64}}",
+        pinned,
+    )
+    assert match is not None, pinned
+    published_tag = match.group(1)
 
-    for workflow in (
-        ROOT / ".github/workflows/contributor-checks.yml",
-        ROOT / ".github/workflows/manual.yml",
-    ):
+    _, base_name, _ = burger_image.read_base_image()
+    base_tag = base_name.rsplit("/", 1)[-1]
+    contrib_path = ROOT / ".github/workflows/contributor-checks.yml"
+    contrib_text = contrib_path.read_text(encoding="utf-8")
+    assert f"DEMO_TAG: {published_tag}" in contrib_text
+    assert f"PINNED_IMAGE: {pinned}" in contrib_text
+
+    for workflow in (contrib_path, ROOT / ".github/workflows/manual.yml"):
         text = workflow.read_text(encoding="utf-8")
         assert f"image: {pinned}" in text, f"{workflow} does not pin {pinned}"
-        assert "livingproof:17.8.3-development" not in text
+        assert base_tag not in text
 
+    digest_pattern = re.compile(rf"{re.escape(burger_image.IMAGE_REPO)}:[^\s`]+@sha256:")
     for doc in (ROOT / "README.md", ROOT / "docs/demo.md"):
         text = doc.read_text(encoding="utf-8")
-        assert expected_tag in text, f"{doc} missing {expected_tag}"
-        assert f"{expected_tag}@sha256:" not in text, f"{doc} should reference version tag, not digest"
+        assert published_tag in text, f"{doc} missing {published_tag}"
+        assert digest_pattern.search(text) is None, f"{doc} should reference version tag, not digest"
         assert f"{burger_image.IMAGE_REPO}:latest" not in text
+
+    contribute_text = (ROOT / "docs/contribute.md").read_text(encoding="utf-8")
+    assert published_tag.rsplit("/", 1)[-1] in contribute_text
+    assert digest_pattern.search(contribute_text) is None
+    assert f"{burger_image.IMAGE_REPO}:latest" not in contribute_text
 

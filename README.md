@@ -14,7 +14,8 @@ The published multi-arch (`linux/amd64` and `linux/arm64`) example image bundles
 
 ```sh
 mkdir -p burger-results
-docker run --rm --user "$(id -u):$(id -g)" \
+docker run --rm --network none --read-only \
+  --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e TMPDIR=/tmp --tmpfs /tmp \
   -v "$PWD/burger-results:/results" \
   ghcr.io/living-proof-labs/example-robotis-burger:0.1.0 \
@@ -23,7 +24,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
     --output /results
 ```
 
-The command uses the version tag so Docker selects your host platform. It writes `burger-results/index.json` and `burger-results/runs/<id>/run.json` along with MCAP motion evidence and screencast media (you can add `--network none --read-only` to enforce offline, read-only execution). `LIVINGPROOF_IMAGE_VERSION` stays `17.8.3` so `run.json` records `provenance.image.version` as `17.8.3`, while `LIVINGPROOF_BURGER_IMAGE_VERSION` and `provenance.robot.version` record `0.1.0`. The wheel's Apache-2.0 license notice (`dist-info/licenses/LICENSE` and `/opt/livingproof-burger/LICENSE`) and the ROBOTIS model license and checksum manifest (`livingproof_robotis_burger/model/` and `/opt/livingproof-burger/ROBOTIS-model-*`) remain intact inside the image.
+The command uses the version tag so Docker selects your host platform. It runs offline and read-only, writing `burger-results/index.json` and `burger-results/runs/<id>/run.json` along with MCAP motion evidence and screencast media. `LIVINGPROOF_IMAGE_VERSION` stays `17.8.3` so `run.json` records `provenance.image.version` as `17.8.3`, while `LIVINGPROOF_BURGER_IMAGE_VERSION` and `provenance.robot.version` record `0.1.0`. The wheel's Apache-2.0 license notice (`dist-info/licenses/LICENSE` and `/opt/livingproof-burger/LICENSE`) and the ROBOTIS model license and checksum manifest (`livingproof_robotis_burger/model/` and `/opt/livingproof-burger/ROBOTIS-model-*`) remain intact inside the image.
 
 ## MuJoCo hallway
 

@@ -153,4 +153,3 @@ jobs:
           assert mcap, "missing non-empty MCAP evidence"
           print(f"verified published demo run {run_id}: {len(mcap)} MCAP file(s)")
           PY
-

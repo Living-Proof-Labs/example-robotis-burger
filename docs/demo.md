@@ -12,7 +12,8 @@ image tag:
 
 ```sh
 mkdir -p burger-results
-docker run --rm --user "$(id -u):$(id -g)" \
+docker run --rm --network none --read-only \
+  --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e TMPDIR=/tmp --tmpfs /tmp \
   -v "$PWD/burger-results:/results" \
   ghcr.io/living-proof-labs/example-robotis-burger:0.1.0 \
