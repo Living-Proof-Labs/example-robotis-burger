@@ -14,3 +14,4 @@ robotis-burger = "livingproof_robotis_burger:Burger"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/livingproof_robotis_burger"]
+artifacts = ["src/livingproof_robotis_burger/model/assets/*.stl"]
