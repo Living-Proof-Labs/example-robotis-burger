@@ -2,7 +2,7 @@
 
 # TurtleBot3 Burger verification example
 
-**Start here: [open the recorded MuJoCo demo](https://burger-mujoco-report.living-proof-0894.chatgpt.site/#run=01a29250-2f3d-7430-ba46-2ef4bcfe79f5).** This is a snapshot of one run, not the repository manual.
+**Start here: [open the recorded MuJoCo demo](https://burger-mujoco-report.living-proof-0894.chatgpt.site/#run=01a29250-2f3d-7430-ba46-2ef4bcfe79f5).** This is a snapshot of one run, not the repository manual. For the manual, see the [source guide](docs/index.md) and [preview builds](https://github.com/Living-Proof-Labs/example-robotis-burger/actions/workflows/manual.yml).
 
 A standalone [Living Proof verification-template](https://github.com/Living-Proof-Labs/verification-report-template) example for ROBOTIS TurtleBot3 Burger in MuJoCo. This is a simulation-only example, not a bundled Living Proof reference robot and not a qualification lane.
 

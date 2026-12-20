@@ -24,3 +24,17 @@ tasks:
     cmds:
       - task: check
       - task: test
+
+  manual:setup:
+    desc: Install hash-locked manual tools
+    cmds:
+      - uv venv --python 3.12 --no-python-downloads .venv-docs
+      - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
+  manual:build:
+    desc: Build the repository manual from the current checkout
+    cmds:
+      - .venv-docs/bin/python tools/manual/build.py
+  manual:verify:
+    desc: Verify the generated manual pages and navigation
+    cmds:
+      - .venv-docs/bin/python -m pytest tools/manual/tests -q --junitxml=artifacts/manual/tests.xml

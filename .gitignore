@@ -5,3 +5,4 @@ src/livingproof_robotis_burger/model/assets/
 .venv/
 .ruff_cache/
 artifacts/
+.venv-docs/
