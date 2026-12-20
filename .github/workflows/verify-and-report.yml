@@ -64,6 +64,7 @@ jobs:
           checksums: dist/SHA256SUMS
 
       - name: Save results
+        id: saved
         uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
         with:
           source: ${{ runner.temp }}/livingproof-results
@@ -72,8 +73,8 @@ jobs:
       - name: Report
         uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
         with:
-          target: ${{ github.repository }}
-          limit: '20' # Report Action defaults to one run.
+          # Report exactly this Burger run, never inherited template history.
+          target: ${{ format('{0}#{1}', github.repository, steps.saved.outputs.artifact-id) }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
 
