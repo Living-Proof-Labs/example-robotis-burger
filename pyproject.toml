@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 [build-system]
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
@@ -7,6 +8,8 @@ name = "livingproof-robotis-burger"
 version = "0.1.0"
 description = "Living Proof simulation-only adapter for ROBOTIS TurtleBot3 Burger"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["livingproof-robot==4.0.17"]
 
 [project.entry-points."livingproof.robots"]
