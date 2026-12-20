@@ -18,9 +18,7 @@ jobs:
       contents: read
       checks: write
     container:
-      # Published shared fallback; tooling and demo image tracking:
-      # https://github.com/Living-Proof-Labs/example-robotis-burger/issues/4
-      image: ghcr.io/living-proof-labs/livingproof:17.8.3-development@sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95
+      image: ghcr.io/living-proof-labs/example-robotis-burger:0.1.0@sha256:66a9dd7590757950ee43fba38182ed2c98e1cecab6b5d8ce36be3ee35b0d1152
       options: --user 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -101,3 +99,58 @@ jobs:
               printf 'The raw JUnit artifact was not uploaded. See the test and upload logs.\n'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  published-demo:
+    name: Verify single docker run demo
+    # Runs on the Ubuntu host runner because it invokes docker pull/run directly
+    # on the published image (avoiding Docker-in-Docker). Uses contents: read
+    # only to verify anonymous public pull for users.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      DEMO_TAG: ghcr.io/living-proof-labs/example-robotis-burger:0.1.0
+      PINNED_IMAGE: ghcr.io/living-proof-labs/example-robotis-burger:0.1.0@sha256:66a9dd7590757950ee43fba38182ed2c98e1cecab6b5d8ce36be3ee35b0d1152
+    steps:
+      - name: Pull published demo image anonymously and confirm index digest
+        run: |
+          set -euo pipefail
+          docker pull "$DEMO_TAG"
+          repo_digests="$(docker image inspect --format '{{range .RepoDigests}}{{.}}{{"\n"}}{{end}}' "$DEMO_TAG")"
+          expected_digest="ghcr.io/living-proof-labs/example-robotis-burger@${PINNED_IMAGE#*@}"
+          grep -Fxq "$expected_digest" <<<"$repo_digests"
+      - name: Run the documented single docker run command offline
+        run: |
+          set -euo pipefail
+          results_dir="$(mktemp -d)"
+          trap 'rm -rf "$results_dir"' EXIT
+          docker run --rm --network none --read-only \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e TMPDIR=/tmp --tmpfs /tmp \
+            -v "$results_dir:/results" \
+            "$DEMO_TAG" \
+            livingproof verifier run \
+              --config /opt/livingproof-burger/verify.json \
+              --output /results
+          python3 - "$results_dir" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+          runs = index.get("runs") or []
+          assert len(runs) == 1, f"expected 1 run, got {len(runs)}"
+          run_id = runs[0]["id"]
+          run_json = json.loads((root / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
+          prov = run_json.get("provenance") or {}
+          assert (prov.get("robot") or {}).get("name") == "robotis-burger"
+          assert (prov.get("robot") or {}).get("version") == "0.1.0"
+          assert (prov.get("simulator") or {}).get("name") == "mujoco"
+          assert (prov.get("image") or {}).get("version") == "17.8.3"
+          mcap = [p for p in (root / "runs" / run_id).rglob("*.mcap") if p.stat().st_size > 0]
+          assert mcap, "missing non-empty MCAP evidence"
+          print(f"verified published demo run {run_id}: {len(mcap)} MCAP file(s)")
+          PY
+

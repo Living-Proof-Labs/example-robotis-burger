@@ -280,3 +280,28 @@ def test_main_cli_outputs_and_error_handling(capsys):
     assert parsed["base_name"] == "ghcr.io/living-proof-labs/livingproof:17.8.3-development"
     assert burger_image.main(["check-absent", "--image", f"{burger_image.IMAGE_REPO}:latest"]) == 1
     assert "Refusing unexpected or moving" in capsys.readouterr().err
+
+
+def test_published_image_pin_and_docs_stay_aligned():
+    import re
+
+    version = burger_image.read_project_version()
+    expected_tag = f"{burger_image.IMAGE_REPO}:{version}"
+    devcontainer = json.loads((ROOT / ".devcontainer/devcontainer.json").read_text(encoding="utf-8"))
+    pinned = devcontainer["image"]
+    assert re.fullmatch(rf"{re.escape(expected_tag)}@sha256:[0-9a-f]{{64}}", pinned), pinned
+
+    for workflow in (
+        ROOT / ".github/workflows/contributor-checks.yml",
+        ROOT / ".github/workflows/manual.yml",
+    ):
+        text = workflow.read_text(encoding="utf-8")
+        assert f"image: {pinned}" in text, f"{workflow} does not pin {pinned}"
+        assert "livingproof:17.8.3-development" not in text
+
+    for doc in (ROOT / "README.md", ROOT / "docs/demo.md"):
+        text = doc.read_text(encoding="utf-8")
+        assert expected_tag in text, f"{doc} missing {expected_tag}"
+        assert f"{expected_tag}@sha256:" not in text, f"{doc} should reference version tag, not digest"
+        assert f"{burger_image.IMAGE_REPO}:latest" not in text
+

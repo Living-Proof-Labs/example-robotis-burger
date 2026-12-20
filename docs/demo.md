@@ -6,6 +6,21 @@
 This public snapshot shows one simulation run; it is not the released
 repository manual.
 
+To record a fresh offline run with no install or build, use the published
+multi-arch (`linux/amd64` and `linux/arm64`) `example-robotis-burger:0.1.0`
+image tag:
+
+```sh
+mkdir -p burger-results
+docker run --rm --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e TMPDIR=/tmp --tmpfs /tmp \
+  -v "$PWD/burger-results:/results" \
+  ghcr.io/living-proof-labs/example-robotis-burger:0.1.0 \
+  livingproof verifier run \
+    --config /opt/livingproof-burger/verify.json \
+    --output /results
+```
+
 The [checked-in verifier configuration](../.github/livingproof/verify.json)
 uses Burger 0.1.0 with MuJoCo provider 9.3.14 and the released
 `hallway-open@0.2.0` world. The robot starts at the center. It receives a
