@@ -34,10 +34,26 @@ jobs:
       - name: Test the installed provider
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: task --exit-code test
+      - name: Resolve the exact container checkout for test reporting
+        id: checkout-path
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(realpath -e -- "${GITHUB_WORKSPACE:?}")"
+          test "$workspace" = "$(pwd -P)"
+          test -d "$workspace/.git"
+          printf 'path=%s\n' "$workspace" >> "$GITHUB_OUTPUT"
       - name: Publish individual test cases
         id: report
         if: ${{ !cancelled() }}
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
+        env:
+          # Checkout's safe.directory is written under its temporary HOME, not /github/home.
+          # Trust only this checkout, only for the reporter's Git subprocess.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ steps.checkout-path.outputs.path }}
         with:
           name: Burger provider tests
           path: artifacts/burger-tests.xml
