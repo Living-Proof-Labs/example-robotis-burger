@@ -1,0 +1,362 @@
+# SPDX-License-Identifier: Apache-2.0
+# Builds, verifies, and publishes the multi-arch (linux/amd64 and linux/arm64)
+# ghcr.io/living-proof-labs/example-robotis-burger tooling and demo image.
+# Jobs run on the Ubuntu host runner because they invoke Docker Buildx directly
+# to build, verify, and publish this image (avoiding Docker-in-Docker).
+name: Image
+run-name: >-
+  Image (${{ github.event_name }}) @ ${{ github.event.pull_request.head.sha || github.sha }}
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - LICENSE
+      - pyproject.toml
+      - uv.lock
+      - src/**
+      - tools/fetch_robotis_assets.py
+      - tools/burger_image.py
+      - tests/test_burger_image.py
+      - .github/livingproof/**
+      - .github/workflows/image.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Immutable semantic version tag to publish (defaults to pyproject.toml version)
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: burger-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve version and base image
+    # Note: main is not yet protected on this repository; restrict publishing to
+    # workflow_dispatch on refs/heads/main inside this repository.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.repository == 'Living-Proof-Labs/example-robotis-burger' &&
+       github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      image: ${{ steps.resolve.outputs.image }}
+      base_name: ${{ steps.resolve.outputs.base_name }}
+      base_digest: ${{ steps.resolve.outputs.base_digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Resolve pinned base image and project version
+        id: resolve
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          project_version="$(python3 tools/burger_image.py read-version)"
+          version="${REQUESTED_VERSION:-$project_version}"
+          if [[ "$version" != "$project_version" ]]; then
+            echo "Requested version '$version' does not match pyproject.toml version '$project_version'." >&2
+            exit 1
+          fi
+          base_json="$(python3 tools/burger_image.py read-base-image)"
+          {
+            echo "version=$version"
+            echo "image=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["image"])' <<<"$base_json")"
+            echo "base_name=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["base_name"])' <<<"$base_json")"
+            echo "base_digest=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["base_digest"])' <<<"$base_json")"
+          } >> "$GITHUB_OUTPUT"
+
+  build-pr:
+    name: Build and verify Burger image (${{ matrix.platform }})
+    needs: resolve
+    if: needs.resolve.result == 'success' && github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      BASE_IMAGE: ${{ needs.resolve.outputs.image }}
+      BASE_NAME: ${{ needs.resolve.outputs.base_name }}
+      BASE_DIGEST: ${{ needs.resolve.outputs.base_digest }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+      LOCAL_IMAGE: example-robotis-burger:pr-check-${{ matrix.arch }}
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Pull digest-pinned Living Proof development base image
+        run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
+      - name: Build Burger image
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --load \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+            --build-arg "VERSION=$VERSION" \
+            --build-arg "BASE_NAME=$BASE_NAME" \
+            --build-arg "BASE_DIGEST=$BASE_DIGEST" \
+            --build-arg "REVISION=$SOURCE_SHA" \
+            --tag "$LOCAL_IMAGE" \
+            .
+      - name: Verify licenses, tooling, and offline Burger MuJoCo demo
+        run: |
+          python3 tools/burger_image.py verify \
+            --image "$LOCAL_IMAGE" \
+            --arch "$ARCH" \
+            --version "$VERSION" \
+            --base-name "$BASE_NAME" \
+            --base-digest "$BASE_DIGEST" \
+            --revision "$SOURCE_SHA"
+      - name: Record image summary
+        run: |
+          set -euo pipefail
+          size=$(docker image inspect --format '{{.Size}}' "$LOCAL_IMAGE")
+          {
+            echo "### Burger image PR check ($PLATFORM)"
+            echo
+            echo "- Base image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
+            echo "- Uncompressed size: $((size / 1000000)) MB"
+            echo "- Platform: \`$PLATFORM\`"
+            echo "- Offline MuJoCo demo: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-arch:
+    name: Build, verify, and push Burger image (${{ matrix.platform }})
+    needs: resolve
+    if: >-
+      needs.resolve.result == 'success' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Living-Proof-Labs/example-robotis-burger' &&
+      github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    concurrency:
+      group: burger-image-publish-${{ needs.resolve.outputs.version }}-${{ matrix.arch }}
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BASE_IMAGE: ${{ needs.resolve.outputs.image }}
+      BASE_NAME: ${{ needs.resolve.outputs.base_name }}
+      BASE_DIGEST: ${{ needs.resolve.outputs.base_digest }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+      IMAGE_REPO: ghcr.io/living-proof-labs/example-robotis-burger
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Refuse to overwrite an existing immutable version tag
+        # If a previous attempt pushed one architecture and failed on the other,
+        # bump [project].version in pyproject.toml rather than overwriting tags.
+        run: |
+          set -euo pipefail
+          python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"
+          python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION"
+      - name: Pull digest-pinned Living Proof development base image
+        run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
+      - name: Build Burger image
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --load \
+            --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+            --build-arg "VERSION=$VERSION" \
+            --build-arg "BASE_NAME=$BASE_NAME" \
+            --build-arg "BASE_DIGEST=$BASE_DIGEST" \
+            --build-arg "REVISION=$GITHUB_SHA" \
+            --tag "$IMAGE_REPO:$VERSION-$ARCH" \
+            .
+      - name: Verify built Burger image offline before pushing
+        run: |
+          python3 tools/burger_image.py verify \
+            --image "$IMAGE_REPO:$VERSION-$ARCH" \
+            --arch "$ARCH" \
+            --version "$VERSION" \
+            --base-name "$BASE_NAME" \
+            --base-digest "$BASE_DIGEST" \
+            --revision "$GITHUB_SHA"
+      - name: Recheck tag absence immediately before pushing
+        run: |
+          set -euo pipefail
+          python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"
+          python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION"
+      - name: Push immutable architecture tag (no latest)
+        id: push
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE_REPO:$VERSION-$ARCH"
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION-$ARCH" | tr -d '"')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$IMAGE_REPO@$digest" > "image-ref-$ARCH.txt"
+      - name: Pull back and verify pushed digest
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          docker rmi "$IMAGE_REPO:$VERSION-$ARCH" || true
+          docker pull --platform "$PLATFORM" "$IMAGE_REF"
+          python3 tools/burger_image.py verify \
+            --image "$IMAGE_REF" \
+            --arch "$ARCH" \
+            --version "$VERSION" \
+            --base-name "$BASE_NAME" \
+            --base-digest "$BASE_DIGEST" \
+            --revision "$GITHUB_SHA"
+      - name: Upload verified architecture digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: burger-image-ref-${{ matrix.arch }}
+          path: image-ref-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+      - name: Record pushed architecture image
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Pushed example-robotis-burger image ($PLATFORM)"
+            echo
+            echo "- Native tag: \`$IMAGE_REPO:$VERSION-$ARCH\`"
+            echo "- Immutable digest: \`$IMAGE_REF\`"
+            echo "- Base image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  manifest:
+    name: Publish multi-arch Burger manifest index
+    needs: [resolve, publish-arch]
+    if: >-
+      needs.resolve.result == 'success' &&
+      needs.publish-arch.result == 'success' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Living-Proof-Labs/example-robotis-burger' &&
+      github.ref == 'refs/heads/main'
+    concurrency:
+      group: burger-image-manifest-${{ needs.resolve.outputs.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BASE_IMAGE: ${{ needs.resolve.outputs.image }}
+      BASE_NAME: ${{ needs.resolve.outputs.base_name }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      IMAGE_REPO: ghcr.io/living-proof-labs/example-robotis-burger
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Download verified architecture digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: burger-image-ref-*
+          path: image-refs
+          merge-multiple: true
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Refuse to overwrite an existing immutable version tag
+        run: python3 tools/burger_image.py check-absent --image "$IMAGE_REPO:$VERSION"
+      - name: Push immutable multi-arch manifest index from verified digests (no latest)
+        id: index
+        run: |
+          set -euo pipefail
+          amd64_ref="$(cat image-refs/image-ref-amd64.txt)"
+          arm64_ref="$(cat image-refs/image-ref-arm64.txt)"
+          for ref in "$amd64_ref" "$arm64_ref"; do
+            [[ "$ref" =~ ^${IMAGE_REPO}@sha256:[0-9a-f]{64}$ ]]
+          done
+          docker buildx imagetools create \
+            --tag "$IMAGE_REPO:$VERSION" \
+            "$amd64_ref" \
+            "$arm64_ref"
+          python3 tools/burger_image.py verify-manifest --image "$IMAGE_REPO:$VERSION"
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION" | tr -d '"')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+      - name: Check anonymous pull availability
+        id: anon
+        continue-on-error: true
+        env:
+          IMAGE_REF: ${{ steps.index.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          python3 tools/burger_image.py verify-manifest --image "$IMAGE_REF"
+          docker pull --platform linux/amd64 "$IMAGE_REF"
+          docker pull --platform linux/arm64 "$IMAGE_REF"
+      - name: Record published Burger image
+        env:
+          IMAGE_REF: ${{ steps.index.outputs.image_ref }}
+          ANON_OUTCOME: ${{ steps.anon.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Published example-robotis-burger image (linux/amd64, linux/arm64)"
+            echo
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Version tag: \`$IMAGE_REPO:$VERSION\`"
+            echo "- Native tags: \`$IMAGE_REPO:$VERSION-amd64\`, \`$IMAGE_REPO:$VERSION-arm64\`"
+            echo "- Immutable index digest: \`$IMAGE_REF\`"
+            echo "- Base image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
+            echo "- Anonymous pull: \`$ANON_OUTCOME\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ANON_OUTCOME" != "success" ]; then
+            echo "::warning::Anonymous pull failed; an organization owner may need to set ghcr.io/living-proof-labs/example-robotis-burger package visibility to public."
+          fi

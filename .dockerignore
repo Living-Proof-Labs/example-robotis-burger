@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+.git
+.github/workflows
+.devcontainer
+.venv
+.venv-docs
+.pytest_cache
+.ruff_cache
+artifacts
+dist
+docs
+tests
+tools/manual
+**/__pycache__
+**/*.pyc
+src/livingproof_robotis_burger/model/assets
