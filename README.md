@@ -6,7 +6,7 @@
 
 A standalone [Living Proof verification-template](https://github.com/Living-Proof-Labs/verification-report-template) example for ROBOTIS TurtleBot3 Burger in MuJoCo. This is a simulation-only example, not a bundled Living Proof reference robot and not a qualification lane.
 
-The robot package adds a thin differential-drive mapping from base twist to wheel velocity. It uses the unmodified [ROBOTIS model](https://github.com/ROBOTIS-GIT/robotis_mujoco_menagerie/tree/f5b599a7dc3a8c4fe228812251bff27ffc6c78a1/robotis_tb3) (release 0.2.0, Apache-2.0 per the model directory). The build fetches any missing mesh bytes from that pinned revision and verifies all model files against the committed manifest. The template workflow passes the independently checksummed robot wheel to the stock Verify action on the pinned Living Proof 17.9.33 image.
+The robot package adds a thin differential-drive mapping from base twist to wheel velocity. It keeps the upstream [ROBOTIS model](https://github.com/ROBOTIS-GIT/robotis_mujoco_menagerie/tree/f5b599a7dc3a8c4fe228812251bff27ffc6c78a1/robotis_tb3) (release 0.2.0, Apache-2.0 per the model directory) unmodified on disk, and derives a runtime MJCF wrapper with frictionless rear-support contacts (see [Observed speed vs. commanded speed](#observed-speed-vs-commanded-speed)). The build fetches any missing mesh bytes from that pinned revision and verifies all model files against the committed manifest. The template workflow passes the independently checksummed robot wheel to the stock Verify action on the pinned Living Proof 17.9.33 image.
 
 ## Run the demo with one command
 
@@ -29,6 +29,14 @@ The command uses the version tag so Docker selects your host platform. It runs o
 ## MuJoCo hallway
 
 `.github/livingproof/verify.json` starts at the center of the released `hallway-open@0.2.0` world and commands 0.18 m/s forward for up to 24 seconds. The run uses **Run Integrity** only: it records whether the trial executed and preserves MCAP motion evidence. The existing `walk-hallway` rubric assumes a legged robot and is intentionally not applied. At the world boundary, a run without a named scenario exit may record `left-world`; that does not mean a wall strike or a mission grade.
+
+### Observed speed vs. commanded speed
+
+The published `example-robotis-burger:0.1.0` image and the earlier recorded snapshots (`01a29250-2f3d-7430-ba46-2ef4bcfe79f5` and the GitLab template run at `8e96194`) travel about **0.126 m/s** (3.00 m in 23.84 s) when commanded at **0.18 m/s**. Run Integrity does not check speed, so those runs still pass.
+
+The wheel radius (0.033 m) is not the cause. In the unmodified upstream ROBOTIS `robotis_tb3` 0.2.0 model (`f5b599a7`), `base` has no explicit `<inertial>` element, so MuJoCo infers about 4.38 kg from mesh volume (4.44 kg total) with the center of mass behind the drive axle. Its `burger_base.stl` collision mesh reaches `z = -0.00012 m`, below both the wheels (`z = 0.000 m`) and the rear caster box (`z = 0.00049 m`), with default Coulomb friction (1.0). On flat ground the rear chassis carries about 16 N through stick-slip floor drag, slowing the wheels from 5.45 to about 5.15 rad/s and cutting effective ground travel per wheel radian from 0.033 m to 0.0245 m.
+
+To fix this without altering any upstream file, `Burger.model()` writes a derived runtime MJCF wrapper to the temporary directory with `priority="1" condim="1"` on the `burger_base` mesh and rear caster box. Solid floor and wall collision stay enabled while tangential rear-support drag is removed to approximate a free-rolling rear ball caster. With this wrapper, an end-to-end `livingproof verifier run` (MuJoCo provider 9.3.14) tracks the commanded 0.18 m/s forward speed at about 0.179 m/s steady state (effective rolling radius 0.0330 m/rad), exiting the 3.0 m hallway in 16.82 s. The frozen `example-robotis-burger:0.1.0` image predates this wrapper and still runs at about 0.126 m/s until a newer image version is published.
 
 Run **Actions → Verify and report** and open the report and Results artifacts. Reports do not deploy to Pages unless you explicitly opt in and configure Pages. Gazebo is a later follow-up.
 

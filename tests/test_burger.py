@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from hashlib import sha256
 from importlib.metadata import version
+from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import pytest
 from livingproof_robot import load_robot
 
-from livingproof_robotis_burger import Burger
+from livingproof_robotis_burger import (
+    _MODEL,
+    Burger,
+    _derived_model_bytes,
+    _runtime_cache_dir,
+)
 
 WHEELS = ("wheel_left_actuator", "wheel_right_actuator")
 
@@ -13,8 +21,76 @@ def test_installed_registration_and_model():
     assert version("livingproof-robotis-burger") == "0.1.0"
     robot = load_robot("robotis-burger")
     assert isinstance(robot, Burger)
-    assert robot.model().actuators == WHEELS
-    assert robot.model().base_body == "base"
+    model = robot.model()
+    assert model.actuators == WHEELS
+    assert model.base_body == "base"
+    derived = Path(model.path)
+    assert derived != _MODEL
+    assert derived.is_file()
+    assert model.sha256 == sha256(derived.read_bytes()).hexdigest()
+    assert robot.model() == model
+
+
+def test_derived_model_keeps_upstream_intact_and_removes_rear_drag():
+    model_dir = _MODEL.parent
+    checksum_lines = [
+        line.split() for line in (model_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    ]
+    assert checksum_lines
+    for digest, rel_path in checksum_lines:
+        asset = model_dir / rel_path
+        if asset.is_file():
+            assert sha256(asset.read_bytes()).hexdigest() == digest, rel_path
+
+    root = ET.fromstring(_derived_model_bytes(_MODEL))
+    compiler = root.find("compiler")
+    assert compiler is not None
+    assert compiler.get("meshdir") == (model_dir / "assets").resolve().as_posix()
+
+    base_geoms = root.findall("./worldbody/body[@name='base']/geom")
+    assert len(base_geoms) == 3
+    for geom in base_geoms:
+        if geom.get("mesh") == "burger_base" or geom.get("type") == "box":
+            assert geom.get("priority") == "1"
+            assert geom.get("condim") == "1"
+        else:
+            assert geom.get("mesh") == "lds"
+            assert geom.get("priority") is None
+            assert geom.get("condim") is None
+
+    for wheel_body in ("wheel_left_link", "wheel_right_link"):
+        wheel_geoms = root.findall(f".//body[@name='{wheel_body}']/geom")
+        assert len(wheel_geoms) == 1
+        assert wheel_geoms[0].get("priority") is None
+        assert wheel_geoms[0].get("condim") is None
+
+
+def test_derived_model_rejects_malformed_xml_and_symlink_cache(tmp_path, monkeypatch):
+    bad_no_compiler = tmp_path / "no_compiler.xml"
+    bad_no_compiler.write_text("<mujoco><worldbody/></mujoco>", encoding="utf-8")
+    with pytest.raises(ValueError, match="<compiler>"):
+        _derived_model_bytes(bad_no_compiler)
+
+    bad_geoms = tmp_path / "bad_geoms.xml"
+    bad_geoms.write_text(
+        '<mujoco><compiler meshdir="assets"/><worldbody><body name="base">'
+        '<geom type="mesh" mesh="burger_base"/></body></worldbody></mujoco>',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Expected 2 rear-support geoms"):
+        _derived_model_bytes(bad_geoms)
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr("livingproof_robotis_burger.tempfile.tempdir", str(tmp_path))
+    import os
+
+    uid = os.geteuid() if hasattr(os, "geteuid") else None
+    link_name = f"livingproof-robotis-burger-{uid}" if uid is not None else "livingproof-robotis-burger"
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    (tmp_path / link_name).symlink_to(real_dir)
+    with pytest.raises(RuntimeError, match="symlinked"):
+        _runtime_cache_dir()
 
 
 def test_forward_reverse_turn_and_saturation():
