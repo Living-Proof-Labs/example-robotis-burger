@@ -11,6 +11,7 @@ from livingproof_robotis_burger import (
     _MODEL,
     Burger,
     _derived_model_bytes,
+    _derived_model_path,
     _runtime_cache_dir,
 )
 
@@ -34,13 +35,15 @@ def test_installed_registration_and_model():
 def test_derived_model_keeps_upstream_intact_and_removes_rear_drag():
     model_dir = _MODEL.parent
     checksum_lines = [
-        line.split() for line in (model_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+        line.split()
+        for line in (model_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+        if line.strip()
     ]
-    assert checksum_lines
+    assert len(checksum_lines) == 6
     for digest, rel_path in checksum_lines:
         asset = model_dir / rel_path
-        if asset.is_file():
-            assert sha256(asset.read_bytes()).hexdigest() == digest, rel_path
+        assert asset.is_file(), f"Missing staged asset: {rel_path}"
+        assert sha256(asset.read_bytes()).hexdigest() == digest, rel_path
 
     root = ET.fromstring(_derived_model_bytes(_MODEL))
     compiler = root.find("compiler")
@@ -65,7 +68,9 @@ def test_derived_model_keeps_upstream_intact_and_removes_rear_drag():
         assert wheel_geoms[0].get("condim") is None
 
 
-def test_derived_model_rejects_malformed_xml_and_symlink_cache(tmp_path, monkeypatch):
+def test_derived_model_rejects_malformed_xml_and_unsafe_cache(tmp_path, monkeypatch):
+    import os
+
     bad_no_compiler = tmp_path / "no_compiler.xml"
     bad_no_compiler.write_text("<mujoco><worldbody/></mujoco>", encoding="utf-8")
     with pytest.raises(ValueError, match="<compiler>"):
@@ -74,23 +79,58 @@ def test_derived_model_rejects_malformed_xml_and_symlink_cache(tmp_path, monkeyp
     bad_geoms = tmp_path / "bad_geoms.xml"
     bad_geoms.write_text(
         '<mujoco><compiler meshdir="assets"/><worldbody><body name="base">'
+        '<geom type="mesh" mesh="burger_base"/>'
         '<geom type="mesh" mesh="burger_base"/></body></worldbody></mujoco>',
         encoding="utf-8",
     )
-    with pytest.raises(ValueError, match="Expected 2 rear-support geoms"):
+    with pytest.raises(ValueError, match="1 burger_base mesh and 1 rear caster box"):
         _derived_model_bytes(bad_geoms)
-
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
-    monkeypatch.setattr("livingproof_robotis_burger.tempfile.tempdir", str(tmp_path))
-    import os
 
     uid = os.geteuid() if hasattr(os, "geteuid") else None
     link_name = f"livingproof-robotis-burger-{uid}" if uid is not None else "livingproof-robotis-burger"
-    real_dir = tmp_path / "real"
+
+    # Symlinked cache directory must be refused.
+    sym_root = tmp_path / "sym"
+    sym_root.mkdir()
+    real_dir = sym_root / "real"
     real_dir.mkdir()
-    (tmp_path / link_name).symlink_to(real_dir)
+    (sym_root / link_name).symlink_to(real_dir)
+    monkeypatch.setattr("livingproof_robotis_burger.tempfile.tempdir", str(sym_root))
     with pytest.raises(RuntimeError, match="symlinked"):
         _runtime_cache_dir()
+
+    # Non-directory regular file at cache path must raise a clear RuntimeError.
+    file_root = tmp_path / "file"
+    file_root.mkdir()
+    (file_root / link_name).write_text("not a dir", encoding="utf-8")
+    monkeypatch.setattr("livingproof_robotis_burger.tempfile.tempdir", str(file_root))
+    with pytest.raises(RuntimeError, match="not a regular directory"):
+        _runtime_cache_dir()
+
+    # Corrupted and symlinked target files inside a valid cache dir are replaced atomically.
+    ok_root = tmp_path / "ok"
+    ok_root.mkdir()
+    monkeypatch.setattr("livingproof_robotis_burger.tempfile.tempdir", str(ok_root))
+    expected_bytes = _derived_model_bytes(_MODEL)
+    expected_digest = sha256(expected_bytes).hexdigest()
+    path, digest = _derived_model_path(_MODEL)
+    assert digest == expected_digest
+    assert path.read_bytes() == expected_bytes
+
+    path.write_bytes(b"corrupted")
+    repaired, repaired_digest = _derived_model_path(_MODEL)
+    assert repaired == path and repaired_digest == expected_digest
+    assert repaired.read_bytes() == expected_bytes
+
+    decoy = ok_root / "decoy.xml"
+    decoy.write_bytes(b"decoy")
+    path.unlink()
+    path.symlink_to(decoy)
+    replaced, replaced_digest = _derived_model_path(_MODEL)
+    assert replaced == path and replaced_digest == expected_digest
+    assert not replaced.is_symlink()
+    assert replaced.read_bytes() == expected_bytes
+    assert decoy.read_bytes() == b"decoy"
 
 
 def test_forward_reverse_turn_and_saturation():
