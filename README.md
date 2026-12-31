@@ -6,7 +6,7 @@
 
 A standalone [Living Proof verification-template](https://github.com/Living-Proof-Labs/verification-report-template) example for ROBOTIS TurtleBot3 Burger in MuJoCo. This is a simulation-only example, not a bundled Living Proof reference robot and not a qualification lane.
 
-The robot package adds a thin differential-drive mapping from base twist to wheel velocity. It uses the unmodified [ROBOTIS model](https://github.com/ROBOTIS-GIT/robotis_mujoco_menagerie/tree/f5b599a7dc3a8c4fe228812251bff27ffc6c78a1/robotis_tb3) (release 0.2.0, Apache-2.0 per the model directory). The build fetches any missing mesh bytes from that pinned revision and verifies all model files against the committed manifest. The template workflow passes the independently checksummed robot wheel to the stock Verify action on the pinned Living Proof 17.8.3 image.
+The robot package adds a thin differential-drive mapping from base twist to wheel velocity. It uses the unmodified [ROBOTIS model](https://github.com/ROBOTIS-GIT/robotis_mujoco_menagerie/tree/f5b599a7dc3a8c4fe228812251bff27ffc6c78a1/robotis_tb3) (release 0.2.0, Apache-2.0 per the model directory). The build fetches any missing mesh bytes from that pinned revision and verifies all model files against the committed manifest. The template workflow passes the independently checksummed robot wheel to the stock Verify action on the pinned Living Proof 17.9.33 image.
 
 ## Run the demo with one command
 
@@ -54,7 +54,7 @@ Contributor checks and manual preview builds run inside the same published
 `example-robotis-burger:0.1.0` multi-arch index digest pinned in
 [the container configuration](.devcontainer/devcontainer.json). `Verify and report`
 keeps installing the freshly built checkout wheel onto the pinned Living Proof
-`17.8.3` runtime so pull requests exercise changed robot code rather than the
+`17.9.33` runtime so pull requests exercise changed robot code rather than the
 previously published image.
 
 Contributor checks publish individual test cases to the GitHub check (or
@@ -62,7 +62,7 @@ run summary for read-only forks) and retain raw JUnit XML for 14 days.
 Locally, `task test` writes `artifacts/burger-tests.xml`.
 
 The template workflow is the full verification entry point. It uses Living
-Proof 17.8.3, Verifier 20.14.2, and the MuJoCo simulator provider 9.3.14.
+Proof 17.9.33, Verifier 20.22.2, and the MuJoCo simulator provider 9.5.11.
 The local wheel checks do not replace the recorded simulator run.
 
 ## Contributing and licensing

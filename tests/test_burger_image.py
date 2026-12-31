@@ -21,10 +21,10 @@ def _completed(args, returncode=0, stdout="", stderr=""):
 def test_read_project_version_and_base_image_match_repo():
     assert burger_image.read_project_version() == "0.1.0"
     full_ref, base_name, base_digest = burger_image.read_base_image()
-    assert base_name == "ghcr.io/living-proof-labs/livingproof:17.8.3-development"
+    assert base_name == "ghcr.io/living-proof-labs/livingproof:17.9.33-development"
     assert base_digest.startswith("sha256:")
     assert full_ref == f"{base_name}@{base_digest}"
-    assert burger_image.expected_base_version(base_name) == "17.8.3"
+    assert burger_image.expected_base_version(base_name) == "17.9.33"
 
 
 def test_read_version_and_base_image_reject_invalid_inputs(tmp_path):
@@ -199,8 +199,8 @@ def test_verify_image_checks_metadata_and_offline_demo():
                     {
                         "provenance": {
                             "robot": {"name": "robotis-burger", "version": "0.1.0"},
-                            "simulator": {"name": "mujoco", "version": "9.3.14"},
-                            "image": {"version": "17.8.3"},
+                            "simulator": {"name": "mujoco", "version": "9.5.11"},
+                            "image": {"version": "17.9.33"},
                         }
                     }
                 )
@@ -260,8 +260,8 @@ def test_verify_image_rejects_bad_metadata_and_demo_outputs():
                     {
                         "provenance": {
                             "robot": {"name": "robotis-burger", "version": "0.1.0"},
-                            "simulator": {"name": "mujoco", "version": "9.3.14"},
-                            "image": {"version": "17.8.3"},
+                            "simulator": {"name": "mujoco", "version": "9.5.11"},
+                            "image": {"version": "17.9.33"},
                         }
                     }
                 )
@@ -278,7 +278,7 @@ def test_main_cli_outputs_and_error_handling(capsys):
     assert capsys.readouterr().out.strip() == "0.1.0"
     assert burger_image.main(["read-base-image"]) == 0
     parsed = json.loads(capsys.readouterr().out)
-    assert parsed["base_name"] == "ghcr.io/living-proof-labs/livingproof:17.8.3-development"
+    assert parsed["base_name"] == "ghcr.io/living-proof-labs/livingproof:17.9.33-development"
     assert burger_image.main(["check-absent", "--image", f"{burger_image.IMAGE_REPO}:latest"]) == 1
     assert "Refusing unexpected or moving" in capsys.readouterr().err
 

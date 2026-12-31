@@ -22,8 +22,10 @@ docker run --rm --network none --read-only \
     --output /results
 ```
 
+The published `example-robotis-burger:0.1.0` image is an earlier snapshot using Living Proof 17.8.3 and MuJoCo provider 9.3.14.
+
 The [checked-in verifier configuration](../.github/livingproof/verify.json)
-uses Burger 0.1.0 with MuJoCo provider 9.3.14 and the released
+uses Burger 0.1.0 with MuJoCo provider 9.5.11 and the released
 `hallway-open@0.2.0` world. The robot starts at the center. It receives a
 forward speed command of 0.18 m/s for up to 24 seconds. The
 [provider](../src/livingproof_robotis_burger/__init__.py) maps the base

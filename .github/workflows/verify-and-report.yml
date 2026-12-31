@@ -23,7 +23,7 @@ permissions:
   actions: read
 
 env:
-  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.8.3@sha256:5edf14333fdd43fdb5ea28a9305cbeb1b0a071752c34610720c1dae6d2047115
+  RUNTIME: ghcr.io/living-proof-labs/livingproof:17.9.33@sha256:6f8e5233f216990624d968a7d3d80f4775d78e0646a07e9a245fd9bb6d3be81c
 
 jobs:
   verify-and-report:

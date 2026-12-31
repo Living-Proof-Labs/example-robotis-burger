@@ -3,7 +3,7 @@
 # image for the simulation-only ROBOTIS TurtleBot3 Burger example.
 # Reuses the pinned Living Proof development image so contributor checks, the
 # development container, and the one-command MuJoCo demo share one index digest.
-ARG BASE_IMAGE=ghcr.io/living-proof-labs/livingproof:17.8.3-development@sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95
+ARG BASE_IMAGE=ghcr.io/living-proof-labs/livingproof:17.9.33-development@sha256:b2581e561be3c51bacd0b2dff68f76c4af85f0df728033af0923113b4b24314c
 FROM ${BASE_IMAGE} AS base
 
 FROM base AS wheel-builder
@@ -25,8 +25,8 @@ RUN set -eu; \
 
 FROM base AS final
 ARG VERSION="0.1.0"
-ARG BASE_NAME="ghcr.io/living-proof-labs/livingproof:17.8.3-development"
-ARG BASE_DIGEST="sha256:e8768f2d6aef428a54338cfbf6ec01297c2502f7a1a904d87bbf2681f42ddc95"
+ARG BASE_NAME="ghcr.io/living-proof-labs/livingproof:17.9.33-development"
+ARG BASE_DIGEST="sha256:b2581e561be3c51bacd0b2dff68f76c4af85f0df728033af0923113b4b24314c"
 ARG REVISION=""
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/example-robotis-burger"
 LABEL org.opencontainers.image.title="example-robotis-burger"

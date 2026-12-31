@@ -3,12 +3,12 @@
   "trial": {
     "name": "drive-hallway-robotis-burger-mujoco",
     "robot": "robotis-burger@0.1.0",
-    "sim": "mujoco@9.3.14",
+    "sim": "mujoco@9.5.11",
     "duration_s": 24,
     "command": {"velocity_command": [0.18, 0.0, 0.0]},
     "world": {"id": "hallway-open", "version": "0.2.0"}
   },
   "evaluators": [
-    {"package": "livingproof-evaluator-run", "version": "3.1.27"}
+    {"package": "livingproof-evaluator-run", "version": "3.2.7"}
   ]
 }

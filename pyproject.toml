@@ -10,7 +10,7 @@ description = "Living Proof simulation-only adapter for ROBOTIS TurtleBot3 Burge
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["livingproof-robot==4.0.17"]
+dependencies = ["livingproof-robot>=4.0.17,<5"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.14.2"]
