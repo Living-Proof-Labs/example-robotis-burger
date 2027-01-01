@@ -31,7 +31,7 @@ jobs:
     # Follow the customer's default branch without assuming it is named main.
     if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       pages-artifact-id: ${{ steps.pages.outputs.artifact_id }}
       pages-artifact-name: ${{ steps.pages.outputs.artifact_name }}
@@ -65,16 +65,63 @@ jobs:
 
       - name: Save results
         id: saved
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
+
+      # Optional private catalog. These steps run only when the private config exists.
+      # The verifier accepts only absolute catalog paths, so this one step rewrites the
+      # repository-relative paths in verify-private.json to absolute paths under the
+      # workspace. Remove it once https://github.com/Living-Proof-Labs/livingproof-verifier/issues/200
+      # lets the verifier resolve relative catalog paths.
+      - name: Resolve private catalog paths
+        if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
+        shell: bash
+        run: |
+          jq --arg root "$GITHUB_WORKSPACE" '
+            def resolve: if startswith("/") then . else $root + "/" + . end;
+            .catalog |= map_values(map(if type == "string" then resolve else (.path |= resolve) end))
+            | (if .trial.robot_profile then .trial.robot_profile |= resolve else . end)
+            | (if .trial.configuration_profile then .trial.configuration_profile |= resolve else . end)
+          ' .github/livingproof/verify-private.json > "$RUNNER_TEMP/verify-private.json"
+
+      - name: Verify private scenario
+        id: verify-private
+        if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
+        uses: Living-Proof-Labs/verify-action@3e85ad7847d40e9c97f311897eb6c2bf699f8643 # v1.8.0
+        with:
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+          config: ${{ runner.temp }}/verify-private.json
+          output: ${{ runner.temp }}/livingproof-results
+          image: ${{ env.RUNTIME }}
+          artifacts: ${{ steps.burger.outputs.wheel }}
+          checksums: dist/SHA256SUMS
+
+      - name: Save private results
+        id: saved-private
+        if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
+        with:
+          source: ${{ runner.temp }}/livingproof-results
+          run-id: ${{ steps.verify-private.outputs.run_id }}
+
+      # Both runs of this workflow in one results artifact, so the report can load
+      # exactly this workflow run's hallway and private runs by artifact id.
+      - name: Save both results together
+        id: saved-both
+        if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
+        with:
+          source: ${{ runner.temp }}/livingproof-results
+          artifact-name: livingproof-results-both-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Report
         uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
         with:
           # Report exactly this Burger run, never inherited template history.
-          target: ${{ format('{0}#{1}', github.repository, steps.saved.outputs.artifact-id) }}
+          # With the private config present, report the artifact holding both runs.
+          target: ${{ format('{0}#{1}', github.repository, steps.saved-both.outputs.artifact-id || steps.saved.outputs.artifact-id) }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
 
