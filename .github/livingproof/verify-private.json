@@ -11,6 +11,7 @@
   "trial": {
     "robot": "robotis-burger@0.1.0",
     "sim": "mujoco@9.5.11",
+    "configuration": "playground",
     "scenario": "private-walk-hallway@0.1.0",
     "world": {
       "id": "private-hallway-open",
@@ -18,7 +19,13 @@
     }
   },
   "evaluators": [
-    {"package": "livingproof-evaluator-run", "version": "3.2.7"},
-    {"package": "livingproof-evaluator-scenario", "version": "2.8.4"}
+    {
+      "package": "livingproof-evaluator-run",
+      "version": "3.2.7"
+    },
+    {
+      "package": "livingproof-evaluator-scenario",
+      "version": "2.8.4"
+    }
   ]
 }
