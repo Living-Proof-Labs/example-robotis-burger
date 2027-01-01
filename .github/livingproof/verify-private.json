@@ -1,0 +1,24 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "catalog": {
+    "scenarios": [
+      ".github/livingproof/catalog/private-hallway/parameters.json"
+    ],
+    "worlds": [
+      ".github/livingproof/catalog/private-hallway/world.json"
+    ]
+  },
+  "trial": {
+    "robot": "robotis-burger@0.1.0",
+    "sim": "mujoco@9.5.11",
+    "scenario": "private-walk-hallway@0.1.0",
+    "world": {
+      "id": "private-hallway-open",
+      "version": "0.1.0"
+    }
+  },
+  "evaluators": [
+    {"package": "livingproof-evaluator-run", "version": "3.2.7"},
+    {"package": "livingproof-evaluator-scenario", "version": "2.8.4"}
+  ]
+}
