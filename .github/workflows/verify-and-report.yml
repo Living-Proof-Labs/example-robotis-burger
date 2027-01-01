@@ -168,7 +168,7 @@ jobs:
 
       - name: Upload assembled site for external host
         id: site-artifact
-        if: (github.event_name == 'workflow_dispatch' (github.event_name == 'push' || inputs.publish-pages)(github.event_name == 'push' || inputs.publish-pages) inputs.publish-pages) && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'external'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish-pages) && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'external'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.site-artifact-meta.outputs.artifact_name }}
