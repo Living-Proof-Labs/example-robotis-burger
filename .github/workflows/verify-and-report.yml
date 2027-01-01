@@ -65,7 +65,7 @@ jobs:
 
       - name: Save results
         id: saved
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify.outputs.run_id }}
@@ -101,7 +101,7 @@ jobs:
       - name: Save private results
         id: saved-private
         if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
-        uses: Living-Proof-Labs/livingproof-results-github-actions@5dca88c9b935dddcadcb411de7fd335758aed6f5 # v4.6.4
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
         with:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify-private.outputs.run_id }}
