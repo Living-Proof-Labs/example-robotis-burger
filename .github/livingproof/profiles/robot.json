@@ -1,0 +1,31 @@
+{
+  "$comment": "Robot profile for the ROBOTIS TurtleBot3 Burger, used by the private scenario. Dimensions are ROBOTIS's published TurtleBot3 Burger specification (138 x 178 x 192 mm).",
+  "format": "livingproof-robot-profile/0.1",
+  "id": "robotis-burger",
+  "manufacturer": "ROBOTIS",
+  "model": "TurtleBot3 Burger",
+  "class": "wheeled",
+  "dimensions": {
+    "width": {
+      "value": 0.178,
+      "unit": "m",
+      "source": "published",
+      "ref": "ROBOTIS TurtleBot3 Burger specification, 138 x 178 x 192 mm"
+    },
+    "length": {
+      "value": 0.138,
+      "unit": "m",
+      "source": "published",
+      "ref": "ROBOTIS TurtleBot3 Burger specification, 138 x 178 x 192 mm"
+    },
+    "height": {
+      "value": 0.192,
+      "unit": "m",
+      "source": "published",
+      "ref": "ROBOTIS TurtleBot3 Burger specification, 138 x 178 x 192 mm"
+    }
+  },
+  "simulators": [
+    "mujoco"
+  ]
+}

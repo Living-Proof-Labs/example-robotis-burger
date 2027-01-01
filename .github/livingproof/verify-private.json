@@ -11,7 +11,8 @@
   "trial": {
     "robot": "robotis-burger@0.1.0",
     "sim": "mujoco@9.5.11",
-    "configuration": "playground",
+    "robot_profile": ".github/livingproof/profiles/robot.json",
+    "configuration_profile": ".github/livingproof/profiles/configuration.json",
     "scenario": "private-walk-hallway@0.1.0",
     "world": {
       "id": "private-hallway-open",

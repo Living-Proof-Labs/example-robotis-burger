@@ -1,0 +1,22 @@
+{
+  "$comment": "Configuration profile for the ROBOTIS TurtleBot3 Burger differential-drive adapter.",
+  "format": "livingproof-configuration-profile/0.1",
+  "robot": "robotis-burger",
+  "name": "default",
+  "version": "0.1.0",
+  "summary": "Differential-drive mapping from base twist to wheel velocity.",
+  "locomotion": {
+    "max_speed": {
+      "value": 0.22,
+      "unit": "m/s",
+      "source": "published",
+      "ref": "ROBOTIS TurtleBot3 Burger specification, maximum translational velocity 0.22 m/s"
+    },
+    "fall_base_height": {
+      "value": 0.05,
+      "unit": "m",
+      "source": "chosen",
+      "reason": "A wheeled base stays near 0.03 m above the floor; below 0.05 m is not a fall for this robot, and a tip-over drops the sensed base."
+    }
+  }
+}

@@ -82,6 +82,8 @@ jobs:
           jq --arg root "$GITHUB_WORKSPACE" '
             def resolve: if startswith("/") then . else $root + "/" + . end;
             .catalog |= map_values(map(if type == "string" then resolve else (.path |= resolve) end))
+            | (if .trial.robot_profile then .trial.robot_profile |= resolve else . end)
+            | (if .trial.configuration_profile then .trial.configuration_profile |= resolve else . end)
           ' .github/livingproof/verify-private.json > "$RUNNER_TEMP/verify-private.json"
 
       - name: Verify private scenario

@@ -25,7 +25,7 @@
   },
   "parameters": {
     "command_speed": {
-      "value": 0.5,
+      "value": 0.15,
       "unit": "m/s"
     },
     "wall_clearance": {
@@ -33,7 +33,8 @@
       "unit": "m",
       "values": {
         "humanoid": 0.05,
-        "quadruped": 0.1
+        "quadruped": 0.1,
+        "wheeled": 0.05
       }
     }
   },
@@ -99,7 +100,7 @@
           5
         ]
       },
-      "formula": "2 × route_length ÷ command_speed + 5 s",
+      "formula": "2 \u00d7 route_length \u00f7 command_speed + 5 s",
       "round": {
         "decimals": 4,
         "mode": "half-even-binary"
@@ -130,7 +131,7 @@
           }
         ]
       },
-      "formula": "clear_width ÷ 2 − robot_width ÷ 2",
+      "formula": "clear_width \u00f7 2 \u2212 robot_width \u00f7 2",
       "round": {
         "decimals": 4,
         "mode": "half-even-binary"
@@ -147,7 +148,7 @@
           2
         ]
       },
-      "formula": "clear_width ÷ 2, half the exit segment's length",
+      "formula": "clear_width \u00f7 2, half the exit segment's length",
       "round": {
         "decimals": 4,
         "mode": "half-even-binary"
@@ -188,7 +189,7 @@
           }
         ]
       },
-      "formula": "robot_width + 2 × wall_clearance ≤ clear_width",
+      "formula": "robot_width + 2 \u00d7 wall_clearance \u2264 clear_width",
       "quantize": {
         "decimals": 3,
         "mode": "half-up-decimal-text"
