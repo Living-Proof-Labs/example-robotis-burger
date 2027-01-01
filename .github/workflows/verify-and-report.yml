@@ -10,6 +10,11 @@ on:
         description: Publish the report to GitHub Pages
         type: boolean
         default: false
+      report_deploy_target:
+        description: Override the report deploy target for this run (github-pages or external)
+        type: string
+        required: false
+        default: ''
   pull_request:
     paths:
       - .github/workflows/verify-and-report.yml
@@ -35,6 +40,8 @@ jobs:
     outputs:
       pages-artifact-id: ${{ steps.pages.outputs.artifact_id }}
       pages-artifact-name: ${{ steps.pages.outputs.artifact_name }}
+      site-artifact-id: ${{ steps.site-artifact.outputs.artifact-id }}
+      site-artifact-name: ${{ steps.site-artifact.outcome == 'success' && steps.site-artifact.outputs.artifact-id != '' && steps.site-artifact-meta.outputs.artifact_name || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -125,18 +132,54 @@ jobs:
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
 
+      # Replaceable deploy boundary (default: GitHub Pages).
+      # Set repository variable REPORT_DEPLOY_TARGET=external to skip Pages
+      # packaging and upload the assembled site for a custom deploy job.
+      # See the external static hosting guide linked from the README.
+      - name: Validate report deploy target
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish-pages) || inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET != ''
+        env:
+          REPORT_DEPLOY_TARGET: ${{ inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages' }}
+        shell: bash
+        run: |
+          case "${REPORT_DEPLOY_TARGET:-github-pages}" in
+            github-pages|external) ;;
+            *)
+              echo "::error::Unsupported REPORT_DEPLOY_TARGET '${REPORT_DEPLOY_TARGET}'. Set it to 'github-pages' (or leave unset) or 'external'." >&2
+              exit 1
+              ;;
+          esac
+
       - name: Package the report for Pages
         id: pages
-        if: github.event_name == 'workflow_dispatch' && inputs.publish-pages
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish-pages) && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'github-pages'
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/upload-pages-artifact@0167a2cd0b1baef5775c319c4adcdac1af515954 # v2.6.0
         with:
           path: ${{ runner.temp }}/livingproof-report
           include-hidden-files: true
 
+      - name: Resolve external site artifact name
+        id: site-artifact-meta
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish-pages) && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'external'
+        shell: bash
+        run: |
+          # Distinct from livingproof-report-site- (reserved for submit-review.yml history).
+          printf 'artifact_name=livingproof-static-site-%s-%s\n' "${GITHUB_RUN_ID}" "${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload assembled site for external host
+        id: site-artifact
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish-pages) && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'external'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.site-artifact-meta.outputs.artifact_name }}
+          path: ${{ runner.temp }}/livingproof-report
+          include-hidden-files: true
+          if-no-files-found: error
+
   deploy-report:
     name: Deploy report
     needs: verify-and-report
-    if: needs.verify-and-report.outputs.pages-artifact-id != '' && needs.verify-and-report.outputs.pages-artifact-name != ''
+    if: needs.verify-and-report.outputs.pages-artifact-id != '' && needs.verify-and-report.outputs.pages-artifact-name != '' && (inputs.report_deploy_target || vars.REPORT_DEPLOY_TARGET || 'github-pages') == 'github-pages'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     concurrency:
