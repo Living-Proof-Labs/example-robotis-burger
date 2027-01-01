@@ -106,14 +106,22 @@ jobs:
           source: ${{ runner.temp }}/livingproof-results
           run-id: ${{ steps.verify-private.outputs.run_id }}
 
+      # Both runs of this workflow in one results artifact, so the report can load
+      # exactly this workflow run's hallway and private runs by artifact id.
+      - name: Save both results together
+        id: saved-both
+        if: ${{ hashFiles('.github/livingproof/verify-private.json') != '' }}
+        uses: Living-Proof-Labs/livingproof-results-github-actions@3ec5c61be64e3cfdddcc6b953da879c49ea67f96 # v4.8.1
+        with:
+          source: ${{ runner.temp }}/livingproof-results
+          artifact-name: livingproof-results-both-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Report
         uses: Living-Proof-Labs/report-action@bead6d58d5ce6d34aa459c51e5a7a493dd01b18a # v1.10.1
         with:
           # Report exactly this Burger run, never inherited template history.
-          # With the private config present, load this workflow's two newest results
-          # artifacts (the hallway run and the private run) so both appear in one report.
-          target: ${{ hashFiles('.github/livingproof/verify-private.json') != '' && github.repository || format('{0}#{1}', github.repository, steps.saved.outputs.artifact-id) }}
-          limit: ${{ hashFiles('.github/livingproof/verify-private.json') != '' && '2' || '' }}
+          # With the private config present, report the artifact holding both runs.
+          target: ${{ format('{0}#{1}', github.repository, steps.saved-both.outputs.artifact-id || steps.saved.outputs.artifact-id) }}
           output: ${{ runner.temp }}/livingproof-report
           image: ${{ env.RUNTIME }}
 

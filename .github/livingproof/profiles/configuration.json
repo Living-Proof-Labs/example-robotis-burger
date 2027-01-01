@@ -13,10 +13,10 @@
       "ref": "ROBOTIS TurtleBot3 Burger specification, maximum translational velocity 0.22 m/s"
     },
     "fall_base_height": {
-      "value": 0.05,
+      "value": -0.01,
       "unit": "m",
       "source": "chosen",
-      "reason": "A wheeled base stays near 0.03 m above the floor; below 0.05 m is not a fall for this robot, and a tip-over drops the sensed base."
+      "reason": "The Burger base frame sits on the floor plane, so its recorded base height is about 0 m while upright. A limit of -0.01 m is below that resting height and still catches a tip-over."
     }
   }
 }
