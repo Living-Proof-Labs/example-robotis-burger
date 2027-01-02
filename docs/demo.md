@@ -2,9 +2,9 @@
 
 # MuJoCo hallway demo
 
-[Open the recorded Burger demo](https://burger-mujoco-report.living-proof-0894.chatgpt.site/#run=01a29250-2f3d-7430-ba46-2ef4bcfe79f5).
-This public snapshot shows one simulation run; it is not the released
-repository manual.
+[Open the published Burger demo reports](https://docs.livingprooflabs.com/example-robotis-burger/index.html).
+The repository's Verify and report workflow generates this simulation report
+and can publish it to GitHub Pages; it is not the released repository manual.
 
 To record a fresh offline run with no install or build, use the published
 multi-arch (`linux/amd64` and `linux/arm64`) `example-robotis-burger:0.1.0`
@@ -61,7 +61,7 @@ the 3.0 m hallway in 16.82 s. The previously published
 ~0.126 m/s until a newer image release is published.
 
 Run **Actions → Verify and report** for a new report. The workflow attaches
-the results and a browser-readable report for that exact run. Open the
+the results and a browser-readable report for that exact run. Select **Publish the report to GitHub Pages** when running it on the default branch to publish the reports. Open the
 screencast and the recorded motion evidence to inspect what happened.
 
 Run Integrity describes whether the simulation ran and the evidence was
