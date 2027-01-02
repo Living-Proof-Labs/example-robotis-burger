@@ -42,10 +42,12 @@ def test_manual_has_source_identity_and_required_pages():
 def test_demo_and_task_reference_match_the_source():
     demo = (HTML / "docs/demo.html").read_text()
     for expected in (
-        "01a29250-2f3d-7430-ba46-2ef4bcfe79f5", "Run Integrity",
+        "Run Integrity",
         "left-world", "mission-done", "0.18 m/s", "verify.json",
     ):
         assert expected in demo
+    assert 'href="https://docs.livingprooflabs.com/example-robotis-burger/index.html"' in demo
+    assert "burger-mujoco-report.living-proof-0894.chatgpt.site" not in demo
     reference = (HTML / "tasks.html").read_text()
     for task in ("setup", "check", "test", "verify", "manual:build"):
         assert f"<code>{task}</code>" in reference
