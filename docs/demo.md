@@ -61,8 +61,9 @@ the 3.0 m hallway in 16.82 s. The previously published
 ~0.126 m/s until a newer image release is published.
 
 Run **Actions → Verify and report** for a new report. The workflow attaches
-the results and a browser-readable report for that exact run. Select **Publish the report to GitHub Pages** when running it on the default branch to publish the reports. Open the
-screencast and the recorded motion evidence to inspect what happened.
+the results and a browser-readable report for that exact run. Select
+**Publish the report to GitHub Pages** when running it on the default branch.
+Open the screencast and the recorded motion evidence to inspect what happened.
 
 Run Integrity describes whether the simulation ran and the evidence was
 recorded. It does not check speed. The legged `walk-hallway` evaluator is not
