@@ -32,3 +32,11 @@ python3 -m http.server 8000 --directory artifacts/manual/html
 Open `http://localhost:8000/`. The rendered version page and `build.json`
 record the source revision. Use [repository issues](https://github.com/Living-Proof-Labs/example-robotis-burger/issues)
 for ordinary bugs and questions.
+
+## Required verification
+
+The Contributor checks workflow reports `Repository verification gate` on pull
+requests, on merge-queue commits, and on pushes to `main`. The gate is required
+to merge into `main`. It passes only when both `Setup, check, and test` and
+`Verify single docker run demo` succeed; a failed, cancelled, missing, or
+skipped job fails the gate.
