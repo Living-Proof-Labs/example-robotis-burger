@@ -12,6 +12,14 @@ task setup
 task verify
 ```
 
+## Required verification
+
+The Contributor checks workflow reports `Repository verification gate` on pull
+requests, on merge-queue commits, and on pushes to `main`. The gate is required
+to merge into `main`. It passes only when both `Setup, check, and test` and
+`Verify single docker run demo` succeed; a failed, cancelled, missing, or
+skipped job fails the gate.
+
 A pull request builds this manual as a downloadable preview. It never
 deploys to Pages or replaces a released manual. To build it locally, use
 Python 3.12, uv 0.13.15, and Task 3.54.0. Stage the published Publisher
